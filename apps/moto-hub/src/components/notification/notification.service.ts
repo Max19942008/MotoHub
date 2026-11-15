@@ -14,6 +14,7 @@ import { formatPrice } from "../../libs/enums/currency.enum";
 import { MailService } from "./channels/mail.service";
 import { TelegramService } from "./channels/telegram.service";
 import { PushService } from "./channels/push.service";
+import { SmsService } from "./channels/sms.service";
 
 
 @Injectable()
@@ -24,7 +25,51 @@ export class NotificationService  {
 		private readonly mailService: MailService,
 		private readonly telegramService: TelegramService,
 		private readonly pushService: PushService,
+		private readonly smsService: SmsService,
 	) {}
+
+	/**
+	 * The dealer who posted the listing hears about the interest too: an in-app
+	 * notification (which also pushes to their phone app) and an SMS to the phone
+	 * number on their profile. An owner who is also an admin already got the
+	 * admin notification, so they only get the SMS.
+	 */
+	private async notifyListingOwner(
+		client: Member,
+		ownerId: ObjectId,
+		adminIds: string[],
+		item: { group: NotificationGroup; title: string; link: string; propertyId?: ObjectId; partId?: ObjectId },
+	): Promise<void> {
+		if (!ownerId || String(ownerId) === String(client?._id)) return;
+		const owner = await this.memberModel
+			.findOne({ _id: ownerId, memberStatus: MemberStatus.ACTIVE })
+			.select('_id memberPhone memberNick')
+			.lean()
+			.exec();
+		if (!owner) return;
+
+		const nick = client?.memberNick ?? 'A client';
+		const phone = client?.memberPhone ?? '-';
+		if (!adminIds.includes(String(owner._id))) {
+			await this.createNotification({
+				notificationType: NotificationType.INTEREST,
+				notificationGroup: item.group,
+				notificationStatus: NotificationStatus.WAIT,
+				notificationTitle: `New interest: ${nick} is interested in your listing "${item.title}"`,
+				notificationDesc: `${nick} (phone: ${phone}) is interested in your listing "${item.title}".`,
+				authorId: client._id,
+				receiverId: owner._id as ObjectId,
+				propertyId: item.propertyId,
+				partId: item.partId,
+			}).catch((err) => console.log('notifyListingOwner in-app err:', err?.message));
+		}
+
+		const shortTitle = item.title.length > 60 ? `${item.title.slice(0, 57)}...` : item.title;
+		void this.smsService.send(
+			(owner as T).memberPhone,
+			`MOTOPRESTO: ${nick} (${phone}) "${shortTitle}" e'loningizga qiziqish bildirdi. ${item.link}`,
+		);
+	}
 
 	/**
 	 * Triggered when a client expresses interest in a motorbike.
@@ -56,8 +101,8 @@ export class NotificationService  {
 		}
 
 		// 2) External channels (Gmail + Telegram) — best-effort, never block the flow
-		const apiUrl = (process.env.IMAGE_BASE_URL ?? process.env.API_PUBLIC_URL ?? 'https://motohub-ci05.onrender.com').replace(/\/+$/, '');
-		const frontUrl = (process.env.FRONTEND_URL ?? 'https://ignition-plum.vercel.app').replace(/\/+$/, '');
+		const apiUrl = (process.env.IMAGE_BASE_URL ?? process.env.API_PUBLIC_URL ?? 'https://api.motopresto.online').replace(/\/+$/, '');
+		const frontUrl = (process.env.FRONTEND_URL ?? 'https://motopresto.online').replace(/\/+$/, '');
 		const dash = (v: any) => (v === undefined || v === null || v === '' ? '-' : v);
 		const priceStr = formatPrice(property.propertyPrice, property.propertyCurrency);
 		const options =
@@ -65,6 +110,12 @@ export class NotificationService  {
 				.filter(Boolean)
 				.join(', ') || '-';
 		const detailLink = `${frontUrl}/property/detail?id=${property._id}`;
+		await this.notifyListingOwner(client, property.memberId, admins.map((a) => String(a._id)), {
+			group: NotificationGroup.PROPERTY,
+			title: property.propertyTitle,
+			link: detailLink,
+			propertyId: property._id,
+		}).catch((err) => console.log('notifyListingOwner err:', err?.message));
 		const firstImage = property.propertyImages?.[0];
 		const imageUrl = firstImage ? `${apiUrl}/${String(firstImage).replace(/^\/+/, '')}` : null;
 
@@ -164,13 +215,19 @@ export class NotificationService  {
 			}).catch((err) => console.log('notifyAdminsPartInterest in-app err:', err?.message));
 		}
 
-		const apiUrl = (process.env.IMAGE_BASE_URL ?? process.env.API_PUBLIC_URL ?? 'https://motohub-ci05.onrender.com').replace(/\/+$/, '');
-		const frontUrl = (process.env.FRONTEND_URL ?? 'https://ignition-plum.vercel.app').replace(/\/+$/, '');
+		const apiUrl = (process.env.IMAGE_BASE_URL ?? process.env.API_PUBLIC_URL ?? 'https://api.motopresto.online').replace(/\/+$/, '');
+		const frontUrl = (process.env.FRONTEND_URL ?? 'https://motopresto.online').replace(/\/+$/, '');
 		const dash = (v: any) => (v === undefined || v === null || v === '' ? '-' : v);
 		const priceStr = formatPrice(part.partPrice, part.partCurrency);
 		const fits = part.partCompatibleBrands?.length ? part.partCompatibleBrands.join(', ') : '-';
 		const stock = part.partStockCount > 0 ? `${part.partStockCount} pcs` : 'Out of stock';
 		const detailLink = `${frontUrl}/part/detail?id=${part._id}`;
+		await this.notifyListingOwner(client, part.memberId, admins.map((a) => String(a._id)), {
+			group: NotificationGroup.PART,
+			title: part.partTitle,
+			link: detailLink,
+			partId: part._id,
+		}).catch((err) => console.log('notifyListingOwner err:', err?.message));
 		const firstImage = part.partImages?.[0];
 		const imageUrl = firstImage ? `${apiUrl}/${String(firstImage).replace(/^\/+/, '')}` : null;
 

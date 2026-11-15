@@ -9,6 +9,7 @@ import { AuthModule } from '../auth/auth.module';
 import { MailService } from './channels/mail.service';
 import { TelegramService } from './channels/telegram.service';
 import { PushService } from './channels/push.service';
+import { SmsService } from './channels/sms.service';
 import DeviceTokenSchema from '../../schemas/DeviceToken.model';
 
 @Module({
@@ -21,7 +22,7 @@ import DeviceTokenSchema from '../../schemas/DeviceToken.model';
         AuthModule,
         HttpModule
     ],
-  providers: [NotificationResolver, NotificationService, MailService, TelegramService, PushService],
+  providers: [NotificationResolver, NotificationService, MailService, TelegramService, PushService, SmsService],
   exports: [NotificationService]
 })
 export class NotificationModule {}
