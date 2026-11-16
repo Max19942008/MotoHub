@@ -29,10 +29,9 @@ export class NotificationService  {
 	) {}
 
 	/**
-	 * The dealer who posted the listing hears about the interest too: an in-app
-	 * notification (which also pushes to their phone app) and an SMS to the phone
-	 * number on their profile. An owner who is also an admin already got the
-	 * admin notification, so they only get the SMS.
+	 * The dealer who posted the listing hears about the interest too, through an
+	 * in-app notification (which also pushes to their phone app). An owner who is
+	 * also an admin already got the admin notification, so nothing is added.
 	 */
 	private async notifyListingOwner(
 		client: Member,
@@ -43,32 +42,26 @@ export class NotificationService  {
 		if (!ownerId || String(ownerId) === String(client?._id)) return;
 		const owner = await this.memberModel
 			.findOne({ _id: ownerId, memberStatus: MemberStatus.ACTIVE })
-			.select('_id memberPhone memberNick')
+			.select('_id')
 			.lean()
 			.exec();
-		if (!owner) return;
+		if (!owner || adminIds.includes(String(owner._id))) return;
 
 		const nick = client?.memberNick ?? 'A client';
 		const phone = client?.memberPhone ?? '-';
-		if (!adminIds.includes(String(owner._id))) {
-			await this.createNotification({
-				notificationType: NotificationType.INTEREST,
-				notificationGroup: item.group,
-				notificationStatus: NotificationStatus.WAIT,
-				notificationTitle: `New interest: ${nick} is interested in your listing "${item.title}"`,
-				notificationDesc: `${nick} (phone: ${phone}) is interested in your listing "${item.title}".`,
-				authorId: client._id,
-				receiverId: owner._id as ObjectId,
-				propertyId: item.propertyId,
-				partId: item.partId,
-			}).catch((err) => console.log('notifyListingOwner in-app err:', err?.message));
-		}
+		await this.createNotification({
+			notificationType: NotificationType.INTEREST,
+			notificationGroup: item.group,
+			notificationStatus: NotificationStatus.WAIT,
+			notificationTitle: `New interest: ${nick} is interested in your listing "${item.title}"`,
+			notificationDesc: `${nick} (phone: ${phone}) is interested in your listing "${item.title}".`,
+			authorId: client._id,
+			receiverId: owner._id as ObjectId,
+			propertyId: item.propertyId,
+			partId: item.partId,
+		}).catch((err) => console.log('notifyListingOwner in-app err:', err?.message));
 
-		const shortTitle = item.title.length > 60 ? `${item.title.slice(0, 57)}...` : item.title;
-		void this.smsService.send(
-			(owner as T).memberPhone,
-			`MOTOPRESTO: ${nick} (${phone}) "${shortTitle}" e'loningizga qiziqish bildirdi. ${item.link}`,
-		);
+		// SMS to the owner's phone (SmsService, Eskiz) is ready but off for now — app notifications only.
 	}
 
 	/**
