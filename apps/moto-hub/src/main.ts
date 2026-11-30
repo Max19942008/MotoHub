@@ -44,7 +44,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor());
   app.enableCors({ origin: corsOrigin(), credentials: true });
 
-  app.use(graphqlUploadExpress({maxFileSize: 15000000, maxFiles: 10}));
+  app.use(graphqlUploadExpress({maxFileSize: 15000000, maxFiles: 15}));
   /**
    * Only image files are ever served from ./uploads. Anything else that may
    * already sit there (e.g. an .html uploaded before the extension fix) is a 404,

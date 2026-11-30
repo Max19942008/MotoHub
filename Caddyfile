@@ -11,7 +11,7 @@
 {$DOMAIN} {
 	import common
 	request_body {
-		max_size 160MB
+		max_size 240MB
 	}
 	reverse_proxy api:3007
 }
