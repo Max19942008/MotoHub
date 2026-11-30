@@ -59,6 +59,7 @@ public async getFavoriteProperties (memberId: ObjectId, input: OrdinaryInquiry):
       },
     },
     {$unwind: '$favorityProperty'},
+    {$match: {'favorityProperty.propertyStatus': {$ne: 'DELETE'}}},
     {
       $facet: {
         list: [
@@ -75,7 +76,6 @@ public async getFavoriteProperties (memberId: ObjectId, input: OrdinaryInquiry):
   const result: Properties = { list:[], metaCounter: data[0].metaCounter };
   result.list = data[0].list.map((ele) => ele.favorityProperty);
 
- console.log('result:', result);
   return result;
 };
 
@@ -96,6 +96,7 @@ public async getFavoriteParts (memberId: ObjectId, input: OrdinaryInquiry): Prom
       },
     },
     {$unwind: '$favoritePart'},
+    {$match: {'favoritePart.partStatus': {$ne: 'DELETE'}}},
     {
       $facet: {
         list: [

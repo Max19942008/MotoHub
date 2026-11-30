@@ -9,6 +9,7 @@ import { AuthMember } from '../auth/decorators/authMember.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { MemberType } from '../../libs/enums/member.enum';
+import { clientIp } from '../../libs/rate-limit';
 
 @Resolver()
 export class AiResolver {
@@ -58,9 +59,9 @@ export class AiResolver {
 	}
 
 	private requesterKey(memberId: ObjectId | undefined, ctx: any): string {
-		const req = ctx?.req;
-		const ip = String(req?.headers?.['x-forwarded-for'] ?? req?.ip ?? 'unknown').split(',')[0].trim();
-		return memberId ? `m:${memberId}` : `ip:${ip}`;
+		/** The first X-Forwarded-For entry is client-supplied, so a guest could
+		 *  rotate it to dodge the limit; clientIp() takes the proxy-added one. */
+		return memberId ? `m:${memberId}` : `ip:${clientIp(ctx?.req)}`;
 	}
 
 	/** Admin: embed new/changed listings now instead of waiting for the periodic sync. */

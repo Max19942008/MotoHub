@@ -1,5 +1,5 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
-import { IsIn, IsNotEmpty, IsOptional, Min } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, Min, Max } from 'class-validator';
 import { ObjectId } from 'mongoose';
 import { Direction } from '../../enums/common.enum';
 import { NotificationGroup, NotificationStatus, NotificationType } from '../../enums/notification.enum';
@@ -72,6 +72,7 @@ export class NotificationInquiry {
 
 	@IsNotEmpty()
 	@Min(1)
+	@Max(100)
 	@Field(() => Int)
 	limit: number;
 

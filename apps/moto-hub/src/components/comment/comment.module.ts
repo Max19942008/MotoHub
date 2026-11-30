@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module';
 import { ViewModule } from '../view/view.module';
 import { MemberModule } from '../member/member.module';
 import { PropertyModule } from '../property/property.module';
+import { PartModule } from '../part/part.module';
 import { CommentResolver } from './comment.resolver';
 import { CommentService } from './comment.service';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -22,6 +23,7 @@ import { BoardArticleModule } from '../board-article/board-article.module';
              ViewModule,
              MemberModule,
              PropertyModule,
+             PartModule,
              BoardArticleModule
       ],
   providers: [CommentResolver, CommentService]

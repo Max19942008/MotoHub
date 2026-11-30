@@ -1,5 +1,5 @@
 import { Field, InputType, Int } from "@nestjs/graphql";
-import {IsIn, IsInt, IsNotEmpty, IsOptional, Length, Min} from "class-validator"
+import { IsIn, IsInt, IsNotEmpty, IsOptional, Length, Min, Max } from "class-validator"
 import { PropertyBrand, PropertyCondition, PropertyLocation, PropertyStatus, PropertyType } from "../../enums/property.enum";
 import { ObjectId } from "mongoose";
 // import { availableOptions, availablePropertySorts } from "../../config";
@@ -198,6 +198,7 @@ export class PropertiesInquiry {
 
   @IsNotEmpty()
   @Min(1)
+  @Max(100)
   @Field(() => Int)
   limit: number;
 
@@ -231,11 +232,12 @@ export class AgentPropertiesInquiry {
 
   @IsNotEmpty()
   @Min(1)
+  @Max(100)
   @Field(() => Int)
   limit: number;
 
   @IsOptional()
-  // @IsIn(availablePropertySorts)
+  @IsIn(availablePropertySorts)
   @Field(() => String, { nullable: true })
   sort?: string;
 
@@ -269,11 +271,12 @@ export class AllPropertiesInquiry {
 
   @IsNotEmpty()
   @Min(1)
+  @Max(100)
   @Field(() => Int)
   limit: number;
 
   @IsOptional()
-  // @IsIn(availablePropertySorts)
+  @IsIn(availablePropertySorts)
   @Field(() => String, { nullable: true })
   sort?: string;
 
@@ -295,6 +298,7 @@ export class OrdinaryInquiry {
 
   @IsNotEmpty()
   @Min(1)
+  @Max(100)
   @Field(() => Int)
   limit: number;
 

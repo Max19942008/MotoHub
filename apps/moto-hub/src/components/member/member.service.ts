@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  InternalServerErrorException,
-  UnauthorizedException,
-} from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException, UnauthorizedException, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model, ObjectId } from "mongoose";
 import { AuthTokens, Member, Members } from "../../libs/dto/member/member";
@@ -143,7 +137,8 @@ export class MemberService {
 			await this.retireMemberContent(memberId);
 		}
 
-		result.accessToken = await this.authService.createToken(result);
+		/** A deleted account gets no fresh token — every session was just revoked. */
+		if (input.memberStatus !== MemberStatus.DELETE) result.accessToken = await this.authService.createToken(result);
 		return result;
 	};
 
@@ -176,7 +171,7 @@ export class MemberService {
 			},
 		};
 		const targetMember = await this.memberModel.findOne(search).lean().exec();
-		if (!targetMember) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!targetMember) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		if (memberId) {
 			const viewInput: ViewInput = { memberId: memberId, viewRefId: targetId, viewGroup: ViewGroup.MEMBER };
@@ -258,7 +253,7 @@ export class MemberService {
 		if (blockerId.toString() === blockedId.toString()) throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
 
 		const target = await this.memberModel.findById(blockedId).select('_id').lean().exec();
-		if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		await this.blockModel
 			.findOneAndUpdate(
@@ -344,15 +339,14 @@ export class MemberService {
 				},
 			])
 			.exec();
-		console.log('result:', result);
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 		return result[0];
 	};
 
 	
 	public async likeTargetMember(memberId: ObjectId, likeRefId: ObjectId): Promise<Member> {
 		const target: Member = await this.memberModel.findOne({ _id: likeRefId, memberStatus: MemberStatus.ACTIVE });
-		if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		const input: LikeInput = {
 			memberId: memberId,
@@ -408,8 +402,7 @@ export class MemberService {
 				},
 			])
 			.exec();
-		console.log('result:', result);
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 		return result[0];
 	};
 

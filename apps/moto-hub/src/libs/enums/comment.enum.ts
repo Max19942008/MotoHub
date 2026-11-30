@@ -12,6 +12,8 @@ export enum CommentGroup {
 	MEMBER = 'MEMBER',
 	ARTICLE = 'ARTICLE',
 	PROPERTY = 'PROPERTY',
+	/** Spare parts and accessories. */
+	PART = 'PART',
 }
 registerEnumType(CommentGroup, {
 	name: 'CommentGroup',

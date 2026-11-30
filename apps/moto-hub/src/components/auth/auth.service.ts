@@ -15,6 +15,14 @@ export const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL ?? '1h';
 export const REFRESH_TOKEN_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS ?? 60);
 
 
+/** Claims read by the website (libs/auth updateUserInfo) and both mobile apps. */
+const TOKEN_CLAIMS = [
+  '_id', 'memberType', 'memberStatus', 'memberAuthType', 'memberPhone', 'memberNick',
+  'memberFullName', 'memberImage', 'memberAddress', 'memberDesc',
+  'memberProperties', 'memberParts', 'memberRank', 'memberArticles', 'memberPoints',
+  'memberLikes', 'memberViews', 'memberWarnings', 'memberBlocks',
+] as const;
+
 @Injectable()
 export class AuthService {
  constructor(
@@ -35,13 +43,17 @@ export class AuthService {
 
   public async createToken(member:Member):Promise<string> {
 
-    const payload:T = {};
-    Object.keys(member['_doc'] ? member['_doc'] : member).map((ele) => {
-      payload[`${ele}`] = member[`${ele}`];
-    });
-    delete payload.memberPassword;
-    delete payload.googleId;
-
+    /**
+     * Only the profile fields the clients read go into the token (the website's
+     * user store and the apps' JWT decoders). It used to copy the whole member
+     * document, so any field added to the schema later would leak into every
+     * token automatically.
+     */
+    const source: T = member['_doc'] ? member['_doc'] : member;
+    const payload: T = {};
+    for (const key of TOKEN_CLAIMS) {
+      if (source[key] !== undefined) payload[key] = source[key];
+    }
 
     return this.jwtService.signAsync(payload);
   }

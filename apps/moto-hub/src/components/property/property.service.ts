@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId } from 'mongoose';
 import { ViewService } from '../view/view.service';
@@ -20,6 +20,8 @@ import { NotificationGroup, NotificationStatus, NotificationType } from '../../l
 import { MeInterested } from '../../libs/dto/interest/interest';
 
 
+
+const isLiveProperty = (status: PropertyStatus) => status === PropertyStatus.ACTIVE || status === PropertyStatus.HOLD;
 
 @Injectable()
 export class PropertyService {
@@ -55,7 +57,7 @@ export class PropertyService {
     const search: T = { _id: propertyId,propertyStatus: PropertyStatus.ACTIVE};
 
     const targetProperty: Property = await this.propertyModel.findOne(search).lean().exec();
-    if(!targetProperty) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if(!targetProperty) throw new NotFoundException(Message.NO_DATA_FOUND);
 
     if(memberId) {
       const viewInput = { memberId: memberId, viewRefId: propertyId, viewGroup: ViewGroup.PROPERTY};
@@ -79,23 +81,32 @@ export class PropertyService {
   
 	public async updateProperty(memberId: ObjectId, input: PropertyUpdate): Promise<Property> {
 		const { propertyStatus } = input;
-		const search = { _id: input._id, memberId,propertyStatus:PropertyStatus.ACTIVE};
+		/**
+		 * The owner may edit any listing that is not deleted. Matching ACTIVE only
+		 * meant a listing put on HOLD (archived) or marked SOLD could never be
+		 * edited or re-listed again.
+		 */
+		const search = { _id: input._id, memberId, propertyStatus: { $ne: PropertyStatus.DELETE } };
+		const before = await this.propertyModel.findOne(search).select('propertyStatus').exec();
+		if (!before) throw new InternalServerErrorException(Message.UPDATE_FAILED);
 
 		/** The timestamp has to land on `input` — that is the document actually
 		 *  written. Assigning to a destructured copy left soldAt/deletedAt null
 		 *  on every sold or deleted listing. */
-		if (propertyStatus === PropertyStatus.SOLD) input.soldAt = moment().toDate();
+		if (propertyStatus === PropertyStatus.SOLD && before.propertyStatus !== PropertyStatus.SOLD) input.soldAt = moment().toDate();
 		else if (propertyStatus === PropertyStatus.DELETE) input.deletedAt = moment().toDate();
 
 		const result = await this.propertyModel.findOneAndUpdate(search, input, { new: true }).exec();
 
 		if (!result) throw new InternalServerErrorException(Message.UPDATE_FAILED);
 
-		if (input.soldAt || input.deletedAt) {
+		/** memberProperties counts live (ACTIVE or HOLD) listings. */
+		const modifier = Number(isLiveProperty(result.propertyStatus)) - Number(isLiveProperty(before.propertyStatus));
+		if (modifier !== 0) {
 			await this.memberService.memberStatsEditer({
 				_id: memberId,
 				targetKey: 'memberProperties',
-				modifier: -1,
+				modifier,
 			});
 		}
 
@@ -131,8 +142,7 @@ export class PropertyService {
 				},
 			])
 			.exec();
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
-		console.log('result:', result);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		return result[0];
 	};
@@ -210,7 +220,7 @@ export class PropertyService {
 				},
 			])
 			.exec();
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 		return result[0];
 	};
 	
@@ -230,7 +240,7 @@ export class PropertyService {
 			_id: likeRefId,
 			propertyStatus: PropertyStatus.ACTIVE,
 		});
-		if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		const input: LikeInput = {
 			memberId: memberId,
@@ -270,7 +280,7 @@ export class PropertyService {
 			_id: propertyId,
 			propertyStatus: PropertyStatus.ACTIVE,
 		});
-		if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		/**
 		 * Interest reaches a person — mail and Telegram fire straight away — so a
@@ -326,7 +336,7 @@ export class PropertyService {
 				},
 			])
 			.exec();
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		return result[0];
 	};
@@ -340,7 +350,7 @@ export class PropertyService {
 		else if (propertyStatus === PropertyStatus.DELETE) input.deletedAt = moment().toDate();
 
 		const result = await this.propertyModel.findOneAndUpdate(search, input, { new: true }).exec();
-		if (!result) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		if (input.soldAt || input.deletedAt) {
 			await this.memberService.memberStatsEditer({

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from "@nestjs/common";
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/mongoose";
 import { NotificationDeleteInput, NotificationInput, NotificationInquiry, NotificationReadInput } from "../../libs/dto/notification/notification.input";
 import { Model, ObjectId } from "mongoose";
@@ -375,7 +375,7 @@ export class NotificationService  {
 			])
 			.exec();
 
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 		return result[0];
 	}
 
@@ -386,13 +386,31 @@ export class NotificationService  {
 		await this.notificationModel
 			.updateMany(match, { notificationStatus: NotificationStatus.READ, readAt: new Date() })
 			.exec();
+		await this.syncUnreadCounter(receiverId);
 		return true;
 	};
 
 	public async deleteNotification(receiverId: ObjectId, input?: NotificationDeleteInput): Promise<boolean> {
 		const match: T = { receiverId, _id: input?._id };
 		await this.notificationModel.findOneAndDelete(match).exec();
+		await this.syncUnreadCounter(receiverId);
 		return true;
+	};
+
+	/**
+	 * memberNotifications was incremented on some events and never decremented,
+	 * so it only grew. After a read or delete it is reset to the real number of
+	 * unread notifications, which also heals counters that already drifted.
+	 */
+	private async syncUnreadCounter(receiverId: ObjectId): Promise<void> {
+		try {
+			const unread = await this.notificationModel
+				.countDocuments({ receiverId, notificationStatus: NotificationStatus.WAIT })
+				.exec();
+			await this.memberModel.updateOne({ _id: receiverId }, { memberNotifications: unread }).exec();
+		} catch (err: any) {
+			console.log('syncUnreadCounter err:', err?.message);
+		}
 	};
 
 

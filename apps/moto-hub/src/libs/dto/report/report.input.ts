@@ -1,5 +1,5 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
-import { IsNotEmpty, IsOptional, Length, Min } from 'class-validator';
+import { IsNotEmpty, IsOptional, Length, Min, Max, IsIn } from 'class-validator';
 import { ObjectId } from 'mongoose';
 import { ReportGroup, ReportReason, ReportStatus } from '../../enums/report.enum';
 import { Direction } from '../../enums/common.enum';
@@ -50,10 +50,12 @@ export class ReportsInquiry {
 
 	@IsNotEmpty()
 	@Min(1)
+	@Max(100)
 	@Field(() => Int)
 	limit: number;
 
 	@IsOptional()
+	@IsIn(['createdAt', 'updatedAt'])
 	@Field(() => String, { nullable: true })
 	sort?: string;
 

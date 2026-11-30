@@ -1,4 +1,5 @@
-import { Mutation, Resolver, Query, Args } from '@nestjs/graphql';
+import { Mutation, Resolver, Query, Args, Context } from '@nestjs/graphql';
+import { RateLimiter, clientIp } from '../../libs/rate-limit';
 import { MemberService } from './member.service';
 import { InternalServerErrorException, UseGuards, UsePipes, ValidationPipe } from '@nestjs/common';
 import { AgentsInquiry, LoginInput, MemberInput, MembersInquiry } from '../../libs/dto/member/member.input';
@@ -18,35 +19,39 @@ import { Message } from '../../libs/enums/common.enum';
 import { OrdinaryInquiry } from '../../libs/dto/property/property.input';
 
 
+const MINUTE = 60_000;
+const loginIpLimiter = new RateLimiter(30, 15 * MINUTE, 'Too many login attempts, please try again later');
+const loginNickLimiter = new RateLimiter(10, 15 * MINUTE, 'Too many login attempts, please try again later');
+const signupLimiter = new RateLimiter(10, 60 * MINUTE, 'Too many sign-ups from this network, please try again later');
+
 @Resolver()
 export class MemberResolver {
   constructor(private readonly memberService: MemberService) {}
 
   @Mutation(() => Member)
-  public async signup(@Args("input") input: MemberInput): Promise<Member> {
-    try{
+  public async signup(@Args("input") input: MemberInput, @Context() ctx: any): Promise<Member> {
     /** Never log the raw input — it carries the plaintext password, and container
      *  logs are kept on the server. Nick alone is enough to trace a signup. */
     console.log("Mutation:signup", input.memberNick);
-    return this.memberService.signup(input);
-
-    } catch(err) {
-   console.log("Error, signup:",err)
-   throw new InternalServerErrorException(err);
-    }
+    signupLimiter.consume(clientIp(ctx?.req));
+    return await this.memberService.signup(input);
   };
 
 
-   @Mutation(() => Member)
-  public async login(@Args("input") input: LoginInput):Promise<Member> {
-       try{
-      console.log("Mutation:login");
-      return this.memberService.login(input);
-
-    } catch(err) {
-   console.log("Error, signup:",err)
-   throw new InternalServerErrorException(err);
-    }
+  /**
+   * Brute-force protection: a cap per IP, and a tighter cap per nick so one
+   * account cannot be guessed from many addresses. A successful login clears
+   * the nick's counter.
+   */
+  @Mutation(() => Member)
+  public async login(@Args("input") input: LoginInput, @Context() ctx: any): Promise<Member> {
+    console.log("Mutation:login");
+    const nickKey = String(input?.memberNick ?? '').toLowerCase();
+    loginIpLimiter.consume(clientIp(ctx?.req));
+    loginNickLimiter.consume(nickKey);
+    const result = await this.memberService.login(input);
+    loginNickLimiter.reset(nickKey);
+    return result;
   };
 
 

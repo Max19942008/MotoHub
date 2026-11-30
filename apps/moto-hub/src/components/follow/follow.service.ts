@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId } from 'mongoose';
 import { Follower, Followers, Following, Followings } from '../../libs/dto/follow/follow';
@@ -29,7 +29,7 @@ export class FollowService {
     }
 
     const targetMember = await this.memberService.getMember(null, followingId);
-    if (!targetMember) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if (!targetMember) throw new NotFoundException(Message.NO_DATA_FOUND);
 
     const result = await this.registerSubscription(followerId, followingId);
 
@@ -71,11 +71,11 @@ export class FollowService {
 
   public async unsubscribe( followerId: ObjectId,followingId: ObjectId): Promise<Follower> {
     const targetMember = await this.memberService.getMember(null, followingId);
-    if (!targetMember) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if (!targetMember) throw new NotFoundException(Message.NO_DATA_FOUND);
 
     const result = await this.followModel.findOneAndDelete({followerId: followerId, followingId: followingId}).exec();
     
-    if(!result) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if(!result) throw new NotFoundException(Message.NO_DATA_FOUND);
 
     await this.memberService.memberStatsEditer({_id: followerId, targetKey: 'memberFollowings', modifier: -1});
     await this.memberService.memberStatsEditer({_id: followingId, targetKey: 'memberFollowers', modifier: -1});
@@ -126,7 +126,7 @@ export class FollowService {
   ]).exec();
 
    if (!result.length) 
-    throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    throw new NotFoundException(Message.NO_DATA_FOUND);
   
   return result[0];
 };
@@ -161,7 +161,7 @@ export class FollowService {
 
    // A member with no followers yet is a normal state, not an error — the mobile
    // list would otherwise blow up on every empty page.
-   if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+   if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
   return result[0];
 };
 

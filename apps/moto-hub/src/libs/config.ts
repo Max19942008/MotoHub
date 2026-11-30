@@ -1,4 +1,5 @@
 import { ObjectId } from 'bson';
+import { BadRequestException } from '@nestjs/common';
 
 export const availableAgentSorts = ['createdAt', 'updatedAt', 'memberLikes', 'memberViews', 'memberRank'];
 export const availableMemberSorts = ['createdAt', 'updatedAt', 'memberLikes', 'memberViews'];
@@ -138,8 +139,11 @@ export const saveImage = async (stream: NodeJS.ReadableStream, target: string, m
 export const escapeRegex = (text: string): string =>
 	String(text).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** A malformed id from a client is a 400, not a BSON crash reported as a 500. */
 export const shapeIntoMongoObjectId = (target: any) => {
-	return typeof target === 'string' ? new ObjectId(target) : target;
+	if (typeof target !== 'string') return target;
+	if (!ObjectId.isValid(target)) throw new BadRequestException('Invalid id');
+	return new ObjectId(target);
 };
 
 export const lookupAuthMemberLiked = (memberId: T, targetRefId: string = '$_id') => {

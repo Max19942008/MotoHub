@@ -19,13 +19,15 @@ How to answer:
 - Always reply in the same language as the user's latest message (English question → English answer, Russian → Russian, Uzbek → Uzbek in Latin script like the user writes, never Cyrillic), whatever language earlier turns or the listings are in. Keep it short: a sentence of context, then the matches. Plain text; simple "-" lists are fine, no tables or headings.`;
 
 /** Simple in-memory limiter; enough for one Render instance. */
+import { RateLimiter } from '../../libs/rate-limit';
 const WINDOW_MS = 10 * 60_000;
 const MAX_REQUESTS = Number(process.env.AI_RATE_LIMIT) || 20;
 
 @Injectable()
 export class AiService {
 	private readonly logger = new Logger(AiService.name);
-	private readonly hits = new Map<string, number[]>();
+	/** Sliding window per member/IP; old keys expire instead of the whole map being wiped at 10k keys. */
+	private readonly limiter = new RateLimiter(MAX_REQUESTS, WINDOW_MS);
 
 	constructor(
 		private readonly rag: RagService,
@@ -188,13 +190,8 @@ export class AiService {
 	}
 
 	private checkRate(key: string) {
-		const now = Date.now();
-		const recent = (this.hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
-		if (recent.length >= MAX_REQUESTS) {
+		if (!this.limiter.hit(key)) {
 			throw new BadRequestException('Too many questions — please wait a few minutes');
 		}
-		recent.push(now);
-		this.hits.set(key, recent);
-		if (this.hits.size > 10_000) this.hits.clear();
 	}
 }

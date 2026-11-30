@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId } from 'mongoose';
 import { BoardArticle, BoardArticles } from '../../libs/dto/board-article/board-article';
@@ -51,7 +51,7 @@ export class BoardArticleService {
     const search: T = { _id: articleId, articleStatus:BoardArticleStatus.ACTIVE};
 
     const targetBoardArticle: BoardArticle = await this.boardArticleModel.findOne(search).lean().exec();
-    if (!targetBoardArticle) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if (!targetBoardArticle) throw new NotFoundException(Message.NO_DATA_FOUND);
 
     if (memberId) {
       const viewInput = { memberId: memberId, viewRefId: articleId, viewGroup: ViewGroup.ARTICLE };
@@ -61,7 +61,7 @@ export class BoardArticleService {
         targetBoardArticle.articleViews ++;
       }
       // meliked
-       const LikeInput = { memberId: memberId, likeRefId: articleId, likeGroup: LikeGroup.PROPERTY};
+       const LikeInput = { memberId: memberId, likeRefId: articleId, likeGroup: LikeGroup.ARTICLE};
        targetBoardArticle.meLiked = await this.likeService.checkLikeExistence(LikeInput);
     }
     targetBoardArticle.memberData = await this.memberService.getMemberForDisplay(targetBoardArticle.memberId);
@@ -120,14 +120,14 @@ public async getBoardArticles(memberId: ObjectId, input: BoardArticlesInquiry): 
         },
     ]).exec();
 
-    if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
     return result[0];
 };
 
 
 public async likeTargetArticle( memberId: ObjectId, likeRefId: ObjectId):Promise<BoardArticle> {
     const target: BoardArticle = await this.boardArticleModel.findOne({_id: likeRefId, articleStatus:BoardArticleStatus.ACTIVE});
-    if(!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+    if(!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
     const input: LikeInput = {
       memberId: memberId,
@@ -189,7 +189,7 @@ public async getAllBoardArticlesByAdmin(input: AllBoardArticlesInquiry): Promise
     ])
     .exec();
 
-  if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+  if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
   return result[0];
 };
 

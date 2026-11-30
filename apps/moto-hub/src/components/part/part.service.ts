@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, ObjectId } from 'mongoose';
 import moment from 'moment';
@@ -19,6 +19,8 @@ import { LikeInput } from '../../libs/dto/like/like.input';
 import { StatisticModifier, T } from '../../libs/types/common';
 import { applyBlockFilter, escapeRegex, lookupAuthMemberLiked, lookupMember, shapeIntoMongoObjectId } from '../../libs/config';
 import { MePartInterested } from '../../libs/dto/interest/interest';
+
+const isLivePart = (status: PartStatus) => status === PartStatus.ACTIVE || status === PartStatus.HOLD;
 
 @Injectable()
 export class PartService {
@@ -52,7 +54,7 @@ export class PartService {
 		const search: T = { _id: partId, partStatus: PartStatus.ACTIVE };
 
 		const targetPart: Part = await this.partModel.findOne(search).lean().exec();
-		if (!targetPart) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!targetPart) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		if (memberId) {
 			const viewInput = { memberId: memberId, viewRefId: partId, viewGroup: ViewGroup.PART };
@@ -75,20 +77,25 @@ export class PartService {
 
 	public async updatePart(memberId: ObjectId, input: PartUpdate): Promise<Part> {
 		const { partStatus } = input;
-		const search = { _id: input._id, memberId, partStatus: PartStatus.ACTIVE };
+		/** Any non-deleted listing is editable, so HOLD/SOLD parts can be re-listed. */
+		const search = { _id: input._id, memberId, partStatus: { $ne: PartStatus.DELETE } };
+		const before = await this.partModel.findOne(search).select('partStatus').exec();
+		if (!before) throw new InternalServerErrorException(Message.UPDATE_FAILED);
 
 		/** Write onto `input` — that is the document handed to Mongo. */
-		if (partStatus === PartStatus.SOLD) input.soldAt = moment().toDate();
+		if (partStatus === PartStatus.SOLD && before.partStatus !== PartStatus.SOLD) input.soldAt = moment().toDate();
 		else if (partStatus === PartStatus.DELETE) input.deletedAt = moment().toDate();
 
 		const result = await this.partModel.findOneAndUpdate(search, input, { new: true }).exec();
 		if (!result) throw new InternalServerErrorException(Message.UPDATE_FAILED);
 
-		if (input.soldAt || input.deletedAt) {
+		/** memberParts counts live (ACTIVE or HOLD) listings. */
+		const modifier = Number(isLivePart(result.partStatus)) - Number(isLivePart(before.partStatus));
+		if (modifier !== 0) {
 			await this.memberService.memberStatsEditer({
 				_id: memberId,
 				targetKey: 'memberParts',
-				modifier: -1,
+				modifier,
 			});
 		}
 
@@ -122,7 +129,7 @@ export class PartService {
 				},
 			])
 			.exec();
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		return result[0];
 	}
@@ -188,7 +195,7 @@ export class PartService {
 				},
 			])
 			.exec();
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 		return result[0];
 	}
 
@@ -205,7 +212,7 @@ export class PartService {
 			_id: likeRefId,
 			partStatus: PartStatus.ACTIVE,
 		});
-		if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		const input: LikeInput = {
 			memberId: memberId,
@@ -244,7 +251,7 @@ export class PartService {
 			_id: partId,
 			partStatus: PartStatus.ACTIVE,
 		});
-		if (!target) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!target) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		/** Claim the row first so a second tap is a no-op — see the bike version. */
 		try {
@@ -296,7 +303,7 @@ export class PartService {
 				},
 			])
 			.exec();
-		if (!result.length) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result.length) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		return result[0];
 	}
@@ -309,7 +316,7 @@ export class PartService {
 		else if (partStatus === PartStatus.DELETE) input.deletedAt = moment().toDate();
 
 		const result = await this.partModel.findOneAndUpdate(search, input, { new: true }).exec();
-		if (!result) throw new InternalServerErrorException(Message.NO_DATA_FOUND);
+		if (!result) throw new NotFoundException(Message.NO_DATA_FOUND);
 
 		if (input.soldAt || input.deletedAt) {
 			await this.memberService.memberStatsEditer({

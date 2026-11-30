@@ -48,6 +48,7 @@ export class ViewService {
         },
       },
       {$unwind: '$visitedProperty'},
+      {$match: {'visitedProperty.propertyStatus': {$ne: 'DELETE'}}},
       {
         $facet: {
           list: [
@@ -64,7 +65,6 @@ export class ViewService {
     const result: Properties = { list:[], metaCounter: data[0].metaCounter };
     result.list = data[0].list.map((ele) => ele.visitedProperty);
 
-   console.log('result:', result);
     return result;
   }
 
@@ -85,6 +85,7 @@ export class ViewService {
         },
       },
       {$unwind: '$visitedPart'},
+      {$match: {'visitedPart.partStatus': {$ne: 'DELETE'}}},
       {
         $facet: {
           list: [
