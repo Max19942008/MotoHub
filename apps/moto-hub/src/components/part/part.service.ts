@@ -17,7 +17,7 @@ import { LikeGroup } from '../../libs/enums/like.enum';
 import { NotificationGroup, NotificationStatus, NotificationType } from '../../libs/enums/notification.enum';
 import { LikeInput } from '../../libs/dto/like/like.input';
 import { StatisticModifier, T } from '../../libs/types/common';
-import { applyBlockFilter, lookupAuthMemberLiked, lookupMember, shapeIntoMongoObjectId } from '../../libs/config';
+import { applyBlockFilter, escapeRegex, lookupAuthMemberLiked, lookupMember, shapeIntoMongoObjectId } from '../../libs/config';
 import { MePartInterested } from '../../libs/dto/interest/interest';
 
 @Injectable()
@@ -153,7 +153,7 @@ export class PartService {
 		if (periodsRange) match.createdAt = { $gte: periodsRange.start, $lte: periodsRange.end };
 		if (stockRange) match.partStockCount = { $gte: stockRange.start, $lte: stockRange.end };
 
-		if (text) match.partTitle = { $regex: new RegExp(text, 'i') };
+		if (text) match.partTitle = { $regex: new RegExp(escapeRegex(text), 'i') };
 		if (options) {
 			match['$or'] = options.map((ele) => {
 				return { [ele]: true };

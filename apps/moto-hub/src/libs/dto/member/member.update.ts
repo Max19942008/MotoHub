@@ -31,6 +31,11 @@ export class MemberUpdate {
 	@Field(() => String, { nullable: true })
 	memberPassword?: string;
 
+	/** Required when a member changes their own password (not for admins). */
+	@IsOptional()
+	@Field(() => String, { nullable: true })
+	currentPassword?: string;
+
 	@IsOptional()
 	@Length(3, 100)
 	@Field(() => String, { nullable: true })

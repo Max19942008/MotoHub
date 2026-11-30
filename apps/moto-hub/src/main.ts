@@ -14,7 +14,23 @@ async function bootstrap() {
   app.enableCors({origin: true, credentials: true});
 
   app.use(graphqlUploadExpress({maxFileSize: 15000000, maxFiles: 10}));
-  app.use("/uploads", express.static("./uploads"));
+  /**
+   * Only image files are ever served from ./uploads. Anything else that may
+   * already sit there (e.g. an .html uploaded before the extension fix) is a 404,
+   * and nosniff + a locked-down CSP keep browsers from running a served file.
+   */
+  app.use("/uploads", (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!/\.(png|jpe?g)$/i.test(req.path)) return res.status(404).end();
+    next();
+  });
+  app.use("/uploads", express.static("./uploads", {
+    dotfiles: "deny",
+    index: false,
+    setHeaders: (res) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    },
+  }));
 
   app.useWebSocketAdapter(new WsAdapter(app));
   await app.listen(process.env.PORT_API ?? 3000);

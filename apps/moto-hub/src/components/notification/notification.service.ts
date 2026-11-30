@@ -17,6 +17,9 @@ import { PushService } from "./channels/push.service";
 import { SmsService } from "./channels/sms.service";
 
 
+const escapeHtml = (v: unknown): string =>
+	String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 @Injectable()
 export class NotificationService  {
 	constructor(
@@ -96,7 +99,9 @@ export class NotificationService  {
 		// 2) External channels (Gmail + Telegram) — best-effort, never block the flow
 		const apiUrl = (process.env.IMAGE_BASE_URL ?? process.env.API_PUBLIC_URL ?? 'https://api.motopresto.online').replace(/\/+$/, '');
 		const frontUrl = (process.env.FRONTEND_URL ?? 'https://motopresto.online').replace(/\/+$/, '');
-		const dash = (v: any) => (v === undefined || v === null || v === '' ? '-' : v);
+		/** User text goes into HTML e-mail and Telegram HTML: escape it so a nick or
+		 *  title cannot inject links/markup (or break Telegram's parser). */
+		const dash = (v: any) => (v === undefined || v === null || v === '' ? '-' : escapeHtml(v));
 		const priceStr = formatPrice(property.propertyPrice, property.propertyCurrency);
 		const options =
 			[property.propertyBarter ? 'Barter' : null, property.propertyRent ? 'Rent' : null]
@@ -210,7 +215,9 @@ export class NotificationService  {
 
 		const apiUrl = (process.env.IMAGE_BASE_URL ?? process.env.API_PUBLIC_URL ?? 'https://api.motopresto.online').replace(/\/+$/, '');
 		const frontUrl = (process.env.FRONTEND_URL ?? 'https://motopresto.online').replace(/\/+$/, '');
-		const dash = (v: any) => (v === undefined || v === null || v === '' ? '-' : v);
+		/** User text goes into HTML e-mail and Telegram HTML: escape it so a nick or
+		 *  title cannot inject links/markup (or break Telegram's parser). */
+		const dash = (v: any) => (v === undefined || v === null || v === '' ? '-' : escapeHtml(v));
 		const priceStr = formatPrice(part.partPrice, part.partCurrency);
 		const fits = part.partCompatibleBrands?.length ? part.partCompatibleBrands.join(', ') : '-';
 		const stock = part.partStockCount > 0 ? `${part.partStockCount} pcs` : 'Out of stock';

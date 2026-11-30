@@ -30,10 +30,56 @@ import * as fs from 'fs';
 import { v2 as cloudinary } from 'cloudinary';
 import { T } from './types/common';
 
+import { Transform, TransformCallback } from 'stream';
+import { pipeline } from 'stream/promises';
+
 export const validMimeTypes = ['image/png', 'image/jpg', 'image/jpeg'];
-export const getSerialForImage = (filename: string) => {
-	const ext = path.parse(filename).ext;
+
+/**
+ * The extension comes from the validated mime type, never from the client's
+ * filename. Keeping the client's extension let `x.html` sent as `image/png` be
+ * stored as .html and served by express.static as a page on the API domain
+ * (stored XSS).
+ */
+const MIME_EXTENSIONS: Record<string, string> = {
+	'image/png': '.png',
+	'image/jpg': '.jpg',
+	'image/jpeg': '.jpg',
+};
+export const getSerialForImage = (mimetype: string) => {
+	const ext = MIME_EXTENSIONS[mimetype];
+	if (!ext) throw new Error('Unsupported image type');
 	return uuidv4() + ext;
+};
+
+/** The declared mime type is client-controlled, so check the file's real
+ *  signature: PNG 89 50 4E 47 0D 0A 1A 0A, JPEG FF D8 FF. */
+const isImageSignature = (head: Buffer, mimetype: string): boolean => {
+	if (mimetype === 'image/png') {
+		return head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+	}
+	return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+};
+
+/** Pass-through stream that fails unless the first bytes match the mime type. */
+const imageSignatureCheck = (mimetype: string): Transform => {
+	let head = Buffer.alloc(0);
+	let checked = false;
+	return new Transform({
+		transform(chunk: Buffer, _enc, cb: TransformCallback) {
+			if (checked) return cb(null, chunk);
+			head = Buffer.concat([head, chunk]);
+			if (head.length < 8) return cb();
+			checked = true;
+			if (!isImageSignature(head, mimetype)) return cb(new Error('File content is not a valid image'));
+			cb(null, head);
+		},
+		flush(cb: TransformCallback) {
+			if (checked) return cb();
+			if (!isImageSignature(head, mimetype)) return cb(new Error('File content is not a valid image'));
+			cb(null, head);
+		},
+	});
 };
 
 /**
@@ -60,14 +106,18 @@ export const ensureUploadDir = (target: string): string => {
  * to `https://res.cloudinary.com/<cloud>/image/upload`.
  * Without CLOUDINARY_URL (local dev) files are written to ./uploads as before.
  */
-export const saveImage = async (stream: NodeJS.ReadableStream, target: string, filename: string): Promise<string> => {
-	const imageName = getSerialForImage(filename);
+export const saveImage = async (stream: NodeJS.ReadableStream, target: string, mimetype: string): Promise<string> => {
+	const imageName = getSerialForImage(mimetype);
 
 	if (!process.env.CLOUDINARY_URL) {
 		const url = `${ensureUploadDir(target)}/${imageName}`;
-		await new Promise<void>((resolve, reject) => {
-			stream.pipe(fs.createWriteStream(url)).on('finish', resolve).on('error', reject);
-		});
+		try {
+			await pipeline(stream, imageSignatureCheck(mimetype), fs.createWriteStream(url));
+		} catch (err) {
+			/** Never leave a half-written or rejected file behind in ./uploads. */
+			fs.promises.unlink(url).catch(() => undefined);
+			throw err;
+		}
 		return url;
 	}
 
@@ -78,10 +128,15 @@ export const saveImage = async (stream: NodeJS.ReadableStream, target: string, f
 			{ public_id: publicId, resource_type: 'image', overwrite: false },
 			(err, res) => (err ? reject(err) : resolve(res)),
 		);
-		stream.on('error', reject).pipe(upload);
+		pipeline(stream, imageSignatureCheck(mimetype), upload).catch(reject);
 	});
 	return url;
 };
+
+/** User search text goes into a Mongo $regex. Escape it so "(" cannot crash the
+ *  query and a crafted pattern cannot pin the CPU (ReDoS); cap the length too. */
+export const escapeRegex = (text: string): string =>
+	String(text).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const shapeIntoMongoObjectId = (target: any) => {
 	return typeof target === 'string' ? new ObjectId(target) : target;

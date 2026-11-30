@@ -21,7 +21,7 @@ import { LikeInput } from "../../libs/dto/like/like.input";
 import { LikeGroup } from "../../libs/enums/like.enum";
 import { LikeService } from "../like/like.service";
 import { Follower, Following, MeFollowed } from "../../libs/dto/follow/follow";
-import { lookupAuthMemberLiked } from "../../libs/config";
+import { escapeRegex, lookupAuthMemberLiked } from "../../libs/config";
 import { OrdinaryInquiry } from "../../libs/dto/property/property.input";
 import { PropertyStatus } from "../../libs/enums/property.enum";
 import { PartStatus } from "../../libs/enums/part.enum";
@@ -111,6 +111,25 @@ export class MemberService {
 		 */
 		delete input.memberType;
 		if (input.memberStatus && input.memberStatus !== MemberStatus.DELETE) delete input.memberStatus;
+
+		/**
+		 * Password change: the new password was written to the database in plain
+		 * text, which both leaked it and locked the member out (bcrypt.compare
+		 * failed on the next login). Now it is hashed, and a member who already
+		 * has a password must prove it first, so a stolen access token alone
+		 * cannot take over the account. A Google member may set a first password.
+		 */
+		const { currentPassword } = input;
+		delete input.currentPassword;
+		if (input.memberPassword) {
+			const current = await this.memberModel.findById(memberId).select('+memberPassword').exec();
+			if (!current) throw new InternalServerErrorException(Message.UPDATE_FAILED);
+			if (current.memberPassword) {
+				const ok = !!currentPassword && (await this.authService.comparePasswords(currentPassword, current.memberPassword));
+				if (!ok) throw new UnauthorizedException(Message.WRONG_PASSWORD);
+			}
+			input.memberPassword = await this.authService.hasPassword(input.memberPassword);
+		}
 
 		await this.releaseUniqueFieldsOnDelete(memberId, input);
 		const result: Member = await this.memberModel
@@ -309,7 +328,7 @@ export class MemberService {
 		const { text } = input.search;
 		const match: T = { memberType: MemberType.AGENT, memberStatus: MemberStatus.ACTIVE };
 		const sort: T = { [input.sort ?? 'createdAt']: input.direction ?? Direction.DESC };
-		if (text) match.memberNick = { $regex: new RegExp(text, 'i') };
+		if (text) match.memberNick = { $regex: new RegExp(escapeRegex(text), 'i') };
 		console.log('match:', match);
 		const result = await this.memberModel
 			.aggregate([
@@ -374,7 +393,7 @@ export class MemberService {
 
 		if (memberStatus) match.memberStatus = memberStatus;
 		if (memberType) match.memberType = memberType;
-		if (text) match.memberNick = { $regex: new RegExp(text, 'i') };
+		if (text) match.memberNick = { $regex: new RegExp(escapeRegex(text), 'i') };
 		console.log('match:', match);
 
 		const result = await this.memberModel
@@ -399,6 +418,10 @@ export class MemberService {
 		 *  so the caller gets a clear message instead of a raw duplicate-key error
 		 *  from the unique partial index on memberType. **/
 		if (input.memberType === MemberType.ADMIN) throw new BadRequestException(Message.NOT_ALLOWED_REQUEST);
+
+		/** An admin password reset must be hashed too, never stored as typed. */
+		delete input.currentPassword;
+		if (input.memberPassword) input.memberPassword = await this.authService.hasPassword(input.memberPassword);
 
 		await this.releaseUniqueFieldsOnDelete(input._id, input);
 		const result: Member = await this.memberModel.findByIdAndUpdate({ _id: input._id }, input, { new: true }).exec();

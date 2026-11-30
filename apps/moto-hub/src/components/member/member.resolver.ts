@@ -201,7 +201,7 @@ export class MemberResolver {
 		if (!validMime) throw new Error(Message.PROVIDE_ALLOWED_FORMAT);
 
 		try {
-			return await saveImage(createReadStream(), target, filename);
+			return await saveImage(createReadStream(), target, mimetype);
 		} catch (err: any) {
 			console.error('Upload failed:', err?.message);
 			throw new Error(Message.UPLOAD_FAILED);
@@ -230,7 +230,7 @@ export class MemberResolver {
 				const validMime = validMimeTypes.includes(mimetype);
 				if (!validMime) throw new Error(Message.PROVIDE_ALLOWED_FORMAT);
 
-				uploadedImages[index] = await saveImage(createReadStream(), target, filename);
+				uploadedImages[index] = await saveImage(createReadStream(), target, mimetype);
 			} catch (err: any) {
 				lastError = err.message;
 				console.error('Upload failed:', err.message);

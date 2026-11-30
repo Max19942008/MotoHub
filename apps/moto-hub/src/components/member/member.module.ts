@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MemberResolver } from './member.resolver';
+import { MemberFieldsResolver } from './member-fields.resolver';
 import { MemberService } from './member.service';
 import { MongooseModule } from '@nestjs/mongoose';
 import MemberSchema from '../../schemas/Member.model';
@@ -27,7 +28,7 @@ import BoardArticleSchema from '../../schemas/BoardArticle.model';
   ViewModule,
   LikeModule,
 ],
-  providers: [MemberResolver, MemberService],
+  providers: [MemberResolver, MemberFieldsResolver, MemberService],
   exports: [MemberService]
 })
 export class MemberModule {}
